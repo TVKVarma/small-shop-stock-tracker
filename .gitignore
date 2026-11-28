@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+shop_stock.db
+.env
