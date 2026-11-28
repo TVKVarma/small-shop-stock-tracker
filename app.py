@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import sqlite3
 
-from flask import Flask, redirect, render_template_string, request, url_for, flash
+from flask import Flask, jsonify, redirect, render_template_string, request, url_for, flash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "local-shop-tracker-change-me")
@@ -22,6 +22,7 @@ PAGE = r'''<!doctype html>
 </head><body><div class="shell">
 <header class="top"><div class="brand"><div class="logo">▦</div><div><h1>Little Ledger</h1><p>Small Shop Stock & Expiry Tracker</p></div></div><div class="date">{{ today_label }}</div></header>
 <section class="hero"><h2>Your shop, in good order.</h2><p>Keep an eye on stock, spot products nearing expiry, and know what needs restocking—all in one simple dashboard.</p></section>
+<section class="card" style="padding:15px 18px;margin:0 0 18px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><div><strong>Browser alerts</strong><div id="notification-status" class="sub">Turn on notifications to hear about low stock and expiry dates while this site is open.</div></div><button class="btn btn-small" id="enable-notifications" type="button">Enable browser notifications</button></section>
 <section class="stats"><div class="stat"><span>Products in list</span><strong>{{ totals.products }}</strong></div><div class="stat"><span>Units on hand</span><strong>{{ totals.units }}</strong></div><div class="stat"><span>Low stock</span><strong class="{{ 'warn' if totals.low else '' }}">{{ totals.low }}</strong></div><div class="stat"><span>Expired / expiring in 30 days</span><strong class="{{ 'danger' if totals.expiring else '' }}">{{ totals.expiring }}</strong></div></section>
 {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="notice {{ 'error' if category=='error' else '' }}">{{ message }}</div>{% endfor %}{% endwith %}
 <div class="layout"><section class="card form-card"><h3>Add a product</h3><form method="post" action="{{ url_for('add_product') }}">
@@ -39,6 +40,10 @@ PAGE = r'''<!doctype html>
 <p class="foot">Demo notice: there is no sign-in, so all visitors share this inventory. Do not enter real shop or customer data. On free hosting, records can reset after a restart; use a backed-up local copy for the classroom demo. This student project is a planning aid, not a substitute for checking labels or accounting records.</p></div>
 <script>
 const search=document.getElementById('search');let active='all';function apply(){const q=search.value.trim().toLowerCase();document.querySelectorAll('#rows tr[data-search]').forEach(row=>{const textMatch=row.dataset.search.includes(q);let filterMatch=active==='all'||(active==='low'&&row.dataset.low==='1')||(active==='soon'&&row.dataset.expiry==='soon')||(active==='expired'&&row.dataset.expiry==='expired');row.classList.toggle('hidden',!(textMatch&&filterMatch));});}search.addEventListener('input',apply);document.querySelectorAll('.filter').forEach(btn=>btn.addEventListener('click',()=>{active=btn.dataset.filter;document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b===btn));apply();}));
+const notifButton=document.getElementById('enable-notifications');const notifStatus=document.getElementById('notification-status');const alertStorageKey='little-ledger-active-alerts-v1';let previousAlerts=new Set();try{previousAlerts=new Set(JSON.parse(localStorage.getItem(alertStorageKey)||'[]'));}catch{}
+function updateNotificationUI(){if(!('Notification'in window)){notifStatus.textContent='This browser does not support desktop notifications.';notifButton.disabled=true;return;}if(Notification.permission==='granted'){notifStatus.textContent='Browser alerts are enabled. Keep this site open to receive alerts.';notifButton.textContent='Notifications enabled';notifButton.disabled=true;}else if(Notification.permission==='denied'){notifStatus.textContent='Notifications are blocked. Allow them for this site in your browser settings.';notifButton.textContent='Blocked in browser settings';notifButton.disabled=true;}else{notifStatus.textContent='Turn on notifications to hear about low stock and expiry dates while this site is open.';}}
+async function checkAlerts(force=false){try{const response=await fetch('/api/alerts',{cache:'no-store'});if(!response.ok)return;const alerts=await response.json();const current=new Set(alerts.map(a=>a.key));if('Notification'in window&&Notification.permission==='granted'){for(const alert of alerts){if(force||!previousAlerts.has(alert.key)){new Notification(alert.title,{body:alert.message,tag:alert.key});}}}localStorage.setItem(alertStorageKey,JSON.stringify([...current]));previousAlerts=current;}catch{}}
+notifButton.addEventListener('click',async()=>{if(!('Notification'in window))return;const permission=await Notification.requestPermission();updateNotificationUI();if(permission==='granted')await checkAlerts(true);});updateNotificationUI();checkAlerts();setInterval(()=>checkAlerts(),60000);
 </script></body></html>'''
 
 
@@ -156,6 +161,32 @@ def delete_product(item_id):
     return redirect(url_for('dashboard'))
 
 
+@app.get('/api/alerts')
+def api_alerts():
+    init_db()
+    today = date.today()
+    with connect_db() as db:
+        rows = db.execute('SELECT id, name, quantity, minimum, expiry FROM products ORDER BY id').fetchall()
+    alerts = []
+    for row in rows:
+        if row['quantity'] <= row['minimum']:
+            alerts.append({'key': f"{row['id']}|low", 'title': 'Low stock: ' + row['name'],
+                           'message': f"Only {row['quantity']} unit(s) left; restock threshold is {row['minimum']}."})
+        if row['expiry']:
+            try:
+                exp = date.fromisoformat(row['expiry'])
+                days = (exp - today).days
+                if days < 0:
+                    alerts.append({'key': f"{row['id']}|expired|{row['expiry']}", 'title': 'Expired: ' + row['name'],
+                                   'message': 'This product expired on ' + exp.strftime('%d %b %Y') + '.'})
+                elif days <= 30:
+                    alerts.append({'key': f"{row['id']}|expiring|{row['expiry']}", 'title': 'Expiring soon: ' + row['name'],
+                                   'message': 'Expiry date: ' + exp.strftime('%d %b %Y') + '.'})
+            except ValueError:
+                pass
+    return jsonify(alerts)
+
+
 @app.get('/health')
 def health():
     return {'status': 'ok'}
@@ -164,4 +195,5 @@ def health():
 if __name__ == '__main__':
     init_db()
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=False)
+
 
