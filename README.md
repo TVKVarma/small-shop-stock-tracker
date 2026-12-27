@@ -11,6 +11,7 @@ A small Python and Flask website for tracking stock, expiry dates, and sales for
 - See the total value of sales recorded today
 - Download an Excel workbook with Inventory and Sales sheets
 - Change quantities and remove products
+- Public landing page for new visitors and search engines
 - Responsive layout for phones and computers
 
 ## Run on Windows
@@ -35,3 +36,5 @@ Click **Enable browser notifications** and allow permission for low-stock and ex
 
 ## Important note
 This is a student prototype. Expiry reminders depend on dates entered by the user; check packaging labels. Sales totals use the saved unit cost as a simple estimate, not a selling price or professional accounting record. Do not enter customer details or reuse an important password. Free hosting may reset stock and sales data.
+
+
