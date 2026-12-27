@@ -419,6 +419,26 @@ def health():
     return {'status': 'ok'}
 
 
+@app.get('/googleed74fe59b5744e71.html')
+def google_site_verification():
+    return 'google-site-verification: googleed74fe59b5744e71.html', 200, {'Content-Type': 'text/html; charset=utf-8'}
+
+
+@app.get('/robots.txt')
+def robots_txt():
+    return 'User-agent: *\nAllow: /\nSitemap: https://small-shop-stock-tracker.onrender.com/sitemap.xml\n', 200, {'Content-Type': 'text/plain; charset=utf-8'}
+
+
+@app.get('/sitemap.xml')
+def sitemap_xml():
+    updated = date.today().isoformat()
+    return f'''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://small-shop-stock-tracker.onrender.com/</loc><lastmod>{updated}</lastmod></url>
+  <url><loc>https://small-shop-stock-tracker.onrender.com/login</loc><lastmod>{updated}</lastmod></url>
+</urlset>''', 200, {'Content-Type': 'application/xml; charset=utf-8'}
+
+
 if __name__ == '__main__':
     init_db()
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=False)
